@@ -122,7 +122,7 @@ import {
 } from '@/store/selectors';
 import { treatmentCooldownLabel } from '@/features/treatments/treatmentLabels';
 import { hideUnitsNotice, initUnitsNotice } from '@/features/unitsNotice/unitsNotice'; // UNITS NOTICE
-import type { ThemeMode } from '@/theme/tokens';
+import { isThemeMode, type ThemeMode } from '@/theme/tokens';
 import type {
   ActivityType,
   BathRhythm,
@@ -295,7 +295,7 @@ export type AdoptResult =
 
 interface AppActions {
   tick: (now: number) => void;
-  toggleTheme: () => void;
+  setThemeMode: (mode: ThemeMode) => void;
   completeTutorial: () => void;
   setUnitSystem: (system: UnitSystem) => void;
   toggleUnitSystem: () => void;
@@ -1064,6 +1064,14 @@ function mirrorTimerEdit(get: Get, timer: Timer): void {
   }
 }
 
+/** Leaving "still ongoing" on a FRESH sheet with an untouched start: drop the pin
+ *  setOngoing made so start derives from end - lasted again, the reverse of going
+ *  live. A start the user edited keeps its pin, and so does an entry/timer edit,
+ *  whose pinned start is the record's own, not setOngoing's. */
+function isFreshOngoing(te: TimeEntryState, editingId: string | null, fromTimerId: string | null): boolean {
+  return Boolean(te.ongoing) && !te.startEdited && !editingId && !fromTimerId;
+}
+
 /** Where a "still ongoing" interval actually started. On an EDIT the logged entry's own
  *  `start` is the only exact answer: `openEdit` pins the end plus a duration ROUNDED to
  *  whole minutes, so the rounding alone can move a derived start by half a minute. */
@@ -1347,7 +1355,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   queuedIds: [],
   savedServers: [],
 
-  themeMode: 'dark',
+  themeMode: 'system',
   unitSystem: 'metric',
   showGrowthReference: true,
   tutorialSeen: false,
@@ -1427,10 +1435,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   tick: (now) => set({ now }),
 
-  toggleTheme: () => {
-    const next: ThemeMode = get().themeMode === 'dark' ? 'light' : 'dark';
-    set({ themeMode: next });
-    void savePrefs({ themeMode: next });
+  setThemeMode: (mode) => {
+    set({ themeMode: mode });
+    void savePrefs({ themeMode: mode });
   },
   completeTutorial: () => {
     set({ tutorialSeen: true });
@@ -1552,7 +1559,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
     const conn = await loadConnection();
     const q = await loadQueue();
     const prefs = await loadPrefs();
-    if (prefs.themeMode) set({ themeMode: prefs.themeMode });
+    if (isThemeMode(prefs.themeMode)) set({ themeMode: prefs.themeMode });
     if (prefs.unitSystem) set({ unitSystem: prefs.unitSystem });
     initUnitsNotice(prefs); // UNITS NOTICE
     if (prefs.showGrowthReference != null) set({ showGrowthReference: prefs.showGrowthReference });
